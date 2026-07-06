@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DC Pulse — Distribution Center Operations Dashboard</title>
+<meta name="description" content="An operations dashboard for distribution-center automation programs: throughput, cost avoidance, and performance vs target. Demo with synthetic data, by Niharika Shrivastava.">
+<style>
+  :root{
+    --page:#f9f9f7; --surface:#fcfcfb;
+    --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --baseline:#c3c2b7; --ring:rgba(11,11,11,.10);
+    --accent:#2a78d6; --accent-deep:#1c5cab;
+    --seq-250:#86b6ef; --seq-350:#5598e7; --seq-450:#2a78d6; --seq-550:#1c5cab; --seq-650:#104281;
+    --pos:#2a78d6; --neg:#e34948; --mid:#f0efec;
+    --gray-line:#c3c2b7; --good:#006300;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --page:#0d0d0d; --surface:#1a1a19;
+      --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+      --grid:#2c2c2a; --baseline:#383835; --ring:rgba(255,255,255,.10);
+      --accent:#3987e5; --accent-deep:#86b6ef;
+      --seq-250:#184f95; --seq-350:#1c5cab; --seq-450:#256abf; --seq-550:#3987e5; --seq-650:#6da7ec;
+      --pos:#3987e5; --neg:#e66767; --mid:#383835;
+      --gray-line:#52514e; --good:#0ca30c;
+    }
+  }
+  :root[data-theme="dark"]{
+    --page:#0d0d0d; --surface:#1a1a19;
+    --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --baseline:#383835; --ring:rgba(255,255,255,.10);
+    --accent:#3987e5; --accent-deep:#86b6ef;
+    --seq-250:#184f95; --seq-350:#1c5cab; --seq-450:#256abf; --seq-550:#3987e5; --seq-650:#6da7ec;
+    --pos:#3987e5; --neg:#e66767; --mid:#383835;
+    --gray-line:#52514e; --good:#0ca30c;
+  }
+  :root[data-theme="light"]{
+    --page:#f9f9f7; --surface:#fcfcfb;
+    --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --baseline:#c3c2b7; --ring:rgba(11,11,11,.10);
+    --accent:#2a78d6; --accent-deep:#1c5cab;
+    --seq-250:#86b6ef; --seq-350:#5598e7; --seq-450:#2a78d6; --seq-550:#1c5cab; --seq-650:#104281;
+    --pos:#2a78d6; --neg:#e34948; --mid:#f0efec;
+    --gray-line:#c3c2b7; --good:#006300;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:var(--page); color:var(--ink); line-height:1.5; font-size:15px;
+  }
+  a{color:var(--accent)}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+  .wrap{max-width:1160px;margin:0 auto;padding:0 20px 56px}
+
+  /* header */
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:32px 0 8px}
+  .top h1{font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+  .top .sub{color:var(--ink-2);font-size:.92rem;margin-top:2px}
+  .demo-pill{
+    font-size:.75rem;font-weight:600;color:var(--ink-2);
+    border:1px solid var(--ring);border-radius:999px;padding:4px 10px;background:var(--surface);
+  }
+  /* filter row */
+  .filters{display:flex;gap:8px;align-items:center;padding:14px 0 22px;flex-wrap:wrap}
+  .filters .lbl{font-size:.8rem;color:var(--muted);margin-right:2px}
+  .range-btn{
+    font:inherit;font-size:.85rem;font-weight:500;color:var(--ink-2);
+    background:var(--surface);border:1px solid var(--ring);border-radius:8px;
+    padding:6px 14px;cursor:pointer;
+  }
+  .range-btn:hover{border-color:var(--baseline)}
+  .range-btn[aria-pressed="true"]{color:var(--ink);font-weight:700;border-color:var(--accent)}
+  .range-btn[aria-pressed="true"]::before{content:"✓ ";color:var(--accent);font-weight:700}
+
+  /* KPI row */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .kpi{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:16px 18px 14px}
+  .kpi .k-lbl{font-size:.8rem;color:var(--ink-2);font-weight:500}
+  .kpi .k-row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:6px}
+  .kpi .k-val{font-size:1.8rem;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+  .kpi .k-delta{font-size:.8rem;font-weight:600;color:var(--good);white-space:nowrap;padding-bottom:4px}
+  .kpi .k-delta.down{color:var(--neg)}
+  .kpi svg{display:block;margin-top:8px}
+  @media (max-width:880px){ .kpis{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:480px){ .kpis{grid-template-columns:1fr} }
+
+  /* chart cards */
+  .grid{display:grid;grid-template-columns:3fr 2fr;gap:14px;margin-top:14px}
+  .card{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:18px 18px 12px;min-width:0}
+  .card.span{grid-column:1/-1}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+  .card-head h2{font-size:1rem;font-weight:700}
+  .card-head .hint{font-size:.8rem;color:var(--muted)}
+  .tbl-btn{
+    font:inherit;font-size:.78rem;font-weight:600;color:var(--ink-2);background:none;
+    border:1px solid var(--ring);border-radius:6px;padding:3px 10px;cursor:pointer;white-space:nowrap;
+  }
+  .tbl-btn:hover{border-color:var(--baseline);color:var(--ink)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 4px;font-size:.8rem;color:var(--ink-2)}
+  .legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  figure{margin:0;position:relative}
+  figure svg{display:block;width:100%;height:auto}
+  figcaption{font-size:.78rem;color:var(--muted);padding:8px 0 4px}
+  @media (max-width:880px){ .grid{grid-template-columns:1fr} }
+
+  /* data tables */
+  table{width:100%;border-collapse:collapse;font-size:.85rem;margin:8px 0}
+  caption{text-align:left;font-size:.78rem;color:var(--muted);padding-bottom:6px}
+  th{text-align:left;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--baseline);padding:6px 10px 6px 0}
+  td{border-bottom:1px solid var(--grid);padding:6px 10px 6px 0;font-variant-numeric:tabular-nums}
+  th.num,td.num{text-align:right}
+  .tbl-wrap{overflow-x:auto}
+  [hidden]{display:none!important}
+
+  /* tooltip */
+  .tip{
+    position:absolute;pointer-events:none;z-index:5;
+    background:var(--ink);color:var(--page);
+    border-radius:8px;padding:8px 11px;font-size:.8rem;line-height:1.45;
+    box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:240px;
+    transform:translate(-50%,calc(-100% - 12px));white-space:nowrap;
+  }
+  .tip .t-title{font-weight:700;margin-bottom:2px}
+  .tip .row{display:flex;justify-content:space-between;gap:14px}
+  .tip .row .v{font-variant-numeric:tabular-nums;font-weight:600}
+
+  footer{margin-top:28px;font-size:.8rem;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>DC Pulse</h1>
+      <p class="sub">Distribution-center automation program · network operations view</p>
+    </div>
+    <span class="demo-pill">DEMO · synthetic data</span>
+  </div>
+
+  <div class="filters" role="group" aria-label="Time range">
+    <span class="lbl">Range</span>
+    <button class="range-btn" data-weeks="4"  aria-pressed="false">Last 4 weeks</button>
+    <button class="range-btn" data-weeks="8"  aria-pressed="false">Last 8 weeks</button>
+    <button class="range-btn" data-weeks="12" aria-pressed="true">Last 12 weeks</button>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="card span">
+      <div class="card-head">
+        <h2>Throughput by distribution center <span class="hint">· units per labor hour, weekly</span></h2>
+        <button class="tbl-btn" data-toggle="throughput">View table</button>
+      </div>
+      <div class="legend" id="line-legend"></div>
+      <figure id="fig-line" aria-label="Line chart of weekly throughput for five distribution centers, DC-6109 emphasized"></figure>
+      <div class="tbl-wrap" id="tbl-throughput" hidden></div>
+      <figcaption>DC-6109 piloted the automated case-pick retrofit; go-live marked at week 5. Peer DCs shown for context.</figcaption>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Cost avoidance by initiative <span class="hint">· YTD</span></h2>
+        <button class="tbl-btn" data-toggle="cost">View table</button>
+      </div>
+      <figure id="fig-cost" aria-label="Bar chart of year-to-date cost avoidance for five automation initiatives"></figure>
+      <div class="tbl-wrap" id="tbl-cost" hidden></div>
+      <figcaption>Validated with finance partners; run-rate annualized.</figcaption>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Throughput vs. target <span class="hint">· by DC, this period</span></h2>
+        <button class="tbl-btn" data-toggle="target">View table</button>
+      </div>
+      <figure id="fig-target" aria-label="Diverging bar chart of each distribution center's throughput versus target"></figure>
+      <div class="tbl-wrap" id="tbl-target" hidden></div>
+      <figcaption>Targets set per-building from engineered labor standards.</figcaption>
+    </div>
+  </div>
+
+  <footer>
+    <span>DC Pulse — a product demo by <a href="https://nihaashrivastava.github.io">Niharika Shrivastava</a>. All figures are synthetic.</span>
+    <span><a href="https://github.com/nihaashrivastava/dc-pulse">Source on GitHub</a></span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------------- synthetic dataset ---------------- */
+const WEEKS = ["Apr 6","Apr 13","Apr 20","Apr 27","May 4","May 11","May 18","May 25","Jun 1","Jun 8","Jun 15","Jun 22"];
+const GO_LIVE_INDEX = 4; // May 4 — automation go-live at DC-6109
+const DCS = [
+  {id:"DC-6109", emph:true,  data:[412,405,398,401,438,472,491,509,521,530,538,547]},
+  {id:"DC-6021", emph:false, data:[455,461,458,449,452,460,457,463,459,466,462,470]},
+  {id:"DC-6203", emph:false, data:[423,418,426,431,425,429,433,428,436,432,439,441]},
+  {id:"DC-5847", emph:false, data:[389,392,401,396,388,394,399,403,397,405,401,408]},
+  {id:"DC-5912", emph:false, data:[368,374,371,379,375,381,378,384,380,387,391,386]},
+];
+const INITIATIVES = [
+  {name:"Case-pick path optimization", v:182},
+  {name:"Auto-palletizer retrofit",    v:145},
+  {name:"Label-error interceptor",     v:98},
+  {name:"Dock scheduling rebalance",   v:76},
+  {name:"Batch wave resequencing",     v:54},
+];
+const VS_TARGET = [
+  {id:"DC-6109", pct: 8.2},
+  {id:"DC-6021", pct: 1.9},
+  {id:"DC-6203", pct: 0.6},
+  {id:"DC-5847", pct:-1.4},
+  {id:"DC-5912", pct:-3.8},
+];
+
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = n => n.toLocaleString("en-US");
+let windowWeeks = 12;
+
+/* ---------------- tooltip helper ---------------- */
+function attachTip(fig){
+  let tip = null;
+  return {
+    show(html, x, y){
+      if(!tip){ tip = document.createElement("div"); tip.className = "tip"; fig.appendChild(tip); }
+      tip.innerHTML = html;
+      tip.style.left = x + "px"; tip.style.top = y + "px";
+    },
+    hide(){ if(tip){ tip.remove(); tip = null; } }
+  };
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(name, attrs, parent){
+  const n = document.createElementNS(SVGNS, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+/* ---------------- KPI row ---------------- */
+function spark(values, w, h, stroke){
+  const min = Math.min(...values), max = Math.max(...values), pad = 2;
+  const x = i => pad + i * (w - 2*pad) / (values.length - 1);
+  const y = v => h - pad - (v - min) * (h - 2*pad) / ((max - min) || 1);
+  const d = values.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const last = values.length - 1;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+    <path d="${d}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="${x(last).toFixed(1)}" cy="${y(values[last]).toFixed(1)}" r="3" fill="${stroke}"/>
+  </svg>`;
+}
+function renderKPIs(){
+  const wk = windowWeeks;
+  const slice = a => a.slice(-wk);
+  const avg = a => a.reduce((s,v)=>s+v,0)/a.length;
+  const netWeekly = WEEKS.map((_,i)=> Math.round(avg(DCS.map(d=>d.data[i]))));
+  const cur = slice(netWeekly);
+  const curAvg = Math.round(avg(cur));
+  const firstHalf = avg(cur.slice(0, Math.floor(cur.length/2)));
+  const delta = ((avg(cur.slice(Math.floor(cur.length/2))) - firstHalf) / firstHalf * 100);
+  const costTotal = INITIATIVES.reduce((s,i)=>s+i.v,0);
+  const accent = css("--accent"), gray = css("--gray-line");
+  const kpis = [
+    {lbl:"Network throughput", val:`${curAvg} u/hr`, delta:`${delta>=0?"↑":"↓"} ${Math.abs(delta).toFixed(1)}% within period`, down:delta<0, spark:cur, stroke:accent},
+    {lbl:"Automation uptime", val:"97.3%", delta:"↑ 0.4 pt vs prior", down:false, spark:[96.1,96.4,96.2,96.8,96.5,97.0,96.9,97.1,97.4,97.2,97.5,97.3].slice(-wk), stroke:gray},
+    {lbl:"Cost avoidance YTD", val:`$${costTotal}K`, delta:"5 initiatives shipped", down:false, spark:[12,58,96,131,180,228,272,331,388,442,501,555].slice(-wk), stroke:gray},
+    {lbl:"Order accuracy", val:"99.62%", delta:"↑ 0.11 pt vs prior", down:false, spark:[99.41,99.44,99.43,99.48,99.51,99.5,99.55,99.54,99.58,99.6,99.61,99.62].slice(-wk), stroke:gray},
+  ];
+  document.getElementById("kpis").innerHTML = kpis.map(k=>`
+    <div class="kpi">
+      <div class="k-lbl">${k.lbl}</div>
+      <div class="k-row">
+        <div class="k-val">${k.val}</div>
+        <div class="k-delta${k.down?" down":""}">${k.delta}</div>
+      </div>
+      ${spark(k.spark, 220, 34, k.stroke)}
+    </div>`).join("");
+}
+
+/* ---------------- emphasis line chart ---------------- */
+function renderLine(){
+  const fig = document.getElementById("fig-line");
+  fig.innerHTML = "";
+  const tipCtl = attachTip(fig);
+  const wk = windowWeeks, start = WEEKS.length - wk;
+  const weeks = WEEKS.slice(start);
+  const series = DCS.map(d=>({...d, vals:d.data.slice(start)}));
+  const W = 980, H = 300, M = {t:16, r:86, b:28, l:44};
+  const iw = W - M.l - M.r, ih = H - M.t - M.b;
+  const all = series.flatMap(s=>s.vals);
+  const yMin = Math.floor(Math.min(...all)/50)*50, yMax = Math.ceil(Math.max(...all)/50)*50;
+  const x = i => M.l + i * iw / (wk - 1);
+  const y = v => M.t + ih - (v - yMin) * ih / (yMax - yMin);
+  const svg = el("svg",{viewBox:`0 0 ${W} ${H}`, role:"img"},fig);
+
+  for(let v=yMin; v<=yMax; v+=50){
+    el("line",{x1:M.l, x2:W-M.r, y1:y(v), y2:y(v), stroke:css("--grid"), "stroke-width":1},svg);
+    el("text",{x:M.l-8, y:y(v)+4, "text-anchor":"end", "font-size":11, fill:css("--muted")},svg).textContent = fmt(v);
+  }
+  weeks.forEach((wl,i)=>{
+    if (wk > 8 && i % 2) return;
+    el("text",{x:x(i), y:H-8, "text-anchor":"middle", "font-size":11, fill:css("--muted")},svg).textContent = wl;
+  });
+  const gl = GO_LIVE_INDEX - start;
+  if (gl >= 0 && gl < wk){
+    el("line",{x1:x(gl), x2:x(gl), y1:M.t, y2:M.t+ih, stroke:css("--baseline"), "stroke-width":1, "stroke-dasharray":"4 4"},svg);
+    el("text",{x:x(gl)+6, y:M.t+12, "font-size":11, fill:css("--ink-2"), "font-weight":600},svg).textContent = "Automation go-live";
+  }
+  const emphColor = css("--accent"), grayColor = css("--gray-line");
+  [...series.filter(s=>!s.emph), ...series.filter(s=>s.emph)].forEach(s=>{
+    const color = s.emph ? emphColor : grayColor;
+    const d = s.vals.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    el("path",{d, fill:"none", stroke:color, "stroke-width":s.emph?2.5:2, "stroke-linecap":"round"},svg);
+    const li = s.vals.length-1;
+    el("circle",{cx:x(li), cy:y(s.vals[li]), r:s.emph?4:3, fill:color, stroke:css("--surface"), "stroke-width":2},svg);
+    el("text",{x:x(li)+10, y:y(s.vals[li])+4, "font-size":11.5, "font-weight":s.emph?700:400,
+       fill:s.emph?css("--ink"):css("--ink-2")},svg).textContent = s.id;
+  });
+
+  const cross = el("line",{y1:M.t, y2:M.t+ih, stroke:css("--baseline"), "stroke-width":1, opacity:0},svg);
+  const hover = el("rect",{x:M.l, y:M.t, width:iw, height:ih, fill:"transparent"},svg);
+  hover.addEventListener("mousemove",(e)=>{
+    const r = svg.getBoundingClientRect();
+    const px = (e.clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(wk-1, Math.round((px - M.l) / (iw/(wk-1)))));
+    cross.setAttribute("x1",x(i)); cross.setAttribute("x2",x(i)); cross.setAttribute("opacity",.9);
+    const rows = [...series].sort((a,b)=> (b.emph?1:0)-(a.emph?1:0) || b.vals[i]-a.vals[i])
+      .map(s=>`<div class="row"><span>${s.emph?"<b>"+s.id+"</b>":s.id}</span><span class="v">${fmt(s.vals[i])}</span></div>`).join("");
+    const fr = fig.getBoundingClientRect();
+    tipCtl.show(`<div class="t-title">Week of ${weeks[i]}</div>${rows}`,
+      (x(i)) * (fr.width / W), (M.t) * (fr.height / H) + 6);
+  });
+  hover.addEventListener("mouseleave",()=>{ cross.setAttribute("opacity",0); tipCtl.hide(); });
+
+  document.getElementById("line-legend").innerHTML =
+    `<span><span class="sw" style="background:${emphColor}"></span>DC-6109 — automation pilot</span>` +
+    `<span><span class="sw" style="background:${grayColor}"></span>Peer DCs (context)</span>`;
+
+  document.getElementById("tbl-throughput").innerHTML = `<table>
+    <caption>Weekly throughput, units per labor hour</caption>
+    <tr><th>DC</th>${weeks.map(w=>`<th class="num">${w}</th>`).join("")}</tr>
+    ${series.map(s=>`<tr><td>${s.id}${s.emph?" ·pilot":""}</td>${s.vals.map(v=>`<td class="num">${fmt(v)}</td>`).join("")}</tr>`).join("")}
+  </table>`;
+}
+
+/* ---------------- sequential bars: cost avoidance ---------------- */
+function renderCost(){
+  const fig = document.getElementById("fig-cost");
+  fig.innerHTML = "";
+  const tipCtl = attachTip(fig);
+  const W = 560, rowH = 44, M = {t:6, r:70, b:24, l:6};
+  const H = M.t + INITIATIVES.length * rowH + M.b;
+  const max = Math.max(...INITIATIVES.map(i=>i.v));
+  const iw = W - M.l - M.r;
+  const svg = el("svg",{viewBox:`0 0 ${W} ${H}`, role:"img"},fig);
+  const steps = ["--seq-650","--seq-550","--seq-450","--seq-350","--seq-250"].map(css);
+  el("line",{x1:M.l, x2:M.l, y1:M.t, y2:H-M.b, stroke:css("--baseline"), "stroke-width":1},svg);
+  INITIATIVES.forEach((it,i)=>{
+    const yTop = M.t + i*rowH + 22, bh = 14;
+    const w = Math.max(4, it.v / max * iw);
+    el("text",{x:M.l, y:M.t + i*rowH + 14, "font-size":12, fill:css("--ink-2")},svg).textContent = it.name;
+    const bar = el("path",{d:`M${M.l},${yTop} h${w-4} a4,4 0 0 1 4,4 v${bh-8} a4,4 0 0 1 -4,4 h${-(w-4)} z`, fill:steps[i]},svg);
+    el("text",{x:M.l + w + 8, y:yTop + bh - 2, "font-size":12, "font-weight":600, fill:css("--ink")},svg).textContent = `$${it.v}K`;
+    const hit = el("rect",{x:0, y:M.t + i*rowH, width:W, height:rowH, fill:"transparent"},svg);
+    hit.addEventListener("mousemove",(e)=>{
+      bar.setAttribute("opacity",.85);
+      const fr = fig.getBoundingClientRect();
+      tipCtl.show(`<div class="t-title">${it.name}</div><div class="row"><span>Cost avoidance YTD</span><span class="v">$${it.v}K</span></div>`,
+        (M.l + w/2) * (fr.width/W), (yTop) * (fr.height/H));
+    });
+    hit.addEventListener("mouseleave",()=>{ bar.setAttribute("opacity",1); tipCtl.hide(); });
+  });
+  document.getElementById("tbl-cost").innerHTML = `<table>
+    <caption>Cost avoidance by initiative, year to date</caption>
+    <tr><th>Initiative</th><th class="num">$K YTD</th></tr>
+    ${INITIATIVES.map(i=>`<tr><td>${i.name}</td><td class="num">${i.v}</td></tr>`).join("")}
+  </table>`;
+}
+
+/* ---------------- diverging bars: vs target ---------------- */
+function renderTarget(){
+  const fig = document.getElementById("fig-target");
+  fig.innerHTML = "";
+  const tipCtl = attachTip(fig);
+  const W = 560, rowH = 40, M = {t:8, r:56, b:24, l:76};
+  const H = M.t + VS_TARGET.length * rowH + M.b;
+  const maxAbs = Math.ceil(Math.max(...VS_TARGET.map(d=>Math.abs(d.pct))));
+  const iw = W - M.l - M.r, cx = M.l + iw/2;
+  const sx = p => cx + (p / maxAbs) * (iw/2);
+  const svg = el("svg",{viewBox:`0 0 ${W} ${H}`, role:"img"},fig);
+  el("line",{x1:cx, x2:cx, y1:M.t, y2:H-M.b, stroke:css("--baseline"), "stroke-width":1.5},svg);
+  el("text",{x:cx, y:H-6, "text-anchor":"middle", "font-size":11, fill:css("--muted")},svg).textContent = "target";
+  VS_TARGET.forEach((d,i)=>{
+    const yTop = M.t + i*rowH + 10, bh = 14;
+    const pos = d.pct >= 0;
+    const w = Math.max(4, Math.abs(d.pct) / maxAbs * (iw/2));
+    const color = pos ? css("--pos") : css("--neg");
+    el("text",{x:M.l-10, y:yTop+bh-2, "text-anchor":"end", "font-size":12, fill:css("--ink-2")},svg).textContent = d.id;
+    const dPath = pos
+      ? `M${cx+2},${yTop} h${w-6} a4,4 0 0 1 4,4 v${bh-8} a4,4 0 0 1 -4,4 h${-(w-6)} z`
+      : `M${cx-2},${yTop} h${-(w-6)} a4,4 0 0 0 -4,4 v${bh-8} a4,4 0 0 0 4,4 h${w-6} z`;
+    const bar = el("path",{d:dPath, fill:color},svg);
+    el("text",{x: pos ? cx+w+8 : cx-w-8, y:yTop+bh-2, "text-anchor": pos?"start":"end",
+      "font-size":12, "font-weight":600, fill:css("--ink")},svg).textContent = `${pos?"+":"−"}${Math.abs(d.pct).toFixed(1)}%`;
+    const hit = el("rect",{x:0, y:M.t+i*rowH, width:W, height:rowH, fill:"transparent"},svg);
+    hit.addEventListener("mousemove",()=>{
+      bar.setAttribute("opacity",.85);
+      const fr = fig.getBoundingClientRect();
+      tipCtl.show(`<div class="t-title">${d.id}</div><div class="row"><span>vs. engineered target</span><span class="v">${pos?"+":"−"}${Math.abs(d.pct).toFixed(1)}%</span></div>`,
+        (cx) * (fr.width/W), (yTop) * (fr.height/H));
+    });
+    hit.addEventListener("mouseleave",()=>{ bar.setAttribute("opacity",1); tipCtl.hide(); });
+  });
+  document.getElementById("tbl-target").innerHTML = `<table>
+    <caption>Throughput vs. engineered target, current period</caption>
+    <tr><th>DC</th><th class="num">Δ vs target</th></tr>
+    ${VS_TARGET.map(d=>`<tr><td>${d.id}</td><td class="num">${d.pct>=0?"+":"−"}${Math.abs(d.pct).toFixed(1)}%</td></tr>`).join("")}
+  </table>`;
+}
+
+/* ---------------- table toggles & filters ---------------- */
+document.querySelectorAll(".tbl-btn").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    const key = btn.dataset.toggle;
+    const tbl = document.getElementById("tbl-"+key);
+    const fig = btn.closest(".card").querySelector("figure");
+    const showTable = tbl.hidden;
+    tbl.hidden = !showTable; fig.hidden = showTable;
+    btn.textContent = showTable ? "View chart" : "View table";
+  });
+});
+document.querySelectorAll(".range-btn").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    document.querySelectorAll(".range-btn").forEach(b=>b.setAttribute("aria-pressed","false"));
+    btn.setAttribute("aria-pressed","true");
+    windowWeeks = +btn.dataset.weeks;
+    renderAll();
+  });
+});
+function renderAll(){ renderKPIs(); renderLine(); renderCost(); renderTarget(); }
+renderAll();
+const mq = window.matchMedia("(prefers-color-scheme: dark)");
+if (mq.addEventListener) mq.addEventListener("change", renderAll);
+new MutationObserver(renderAll).observe(document.documentElement,{attributes:true, attributeFilter:["data-theme"]});
+</script>
+</body>
+</html>
